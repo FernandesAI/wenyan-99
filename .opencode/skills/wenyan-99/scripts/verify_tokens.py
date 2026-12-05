@@ -90,12 +90,15 @@ def report(baseline: str, wenyan: str, caveman: str = None) -> str:
     return "\n".join(lines)
 
 
-def lint(text: str) -> list:
+def lint(text: str) -> tuple:
     codebook = json.loads(CODEBOOK_PATH.read_text(encoding="utf-8"))
-    known = set(codebook["verbs_and_states"]) | set(codebook["operators"]) | set(codebook["heavenly_stems_aliases"])
+    canonical = set(codebook["verbs_and_states"]) | set(codebook["operators"])
+    retired = set(codebook.get("legacy_glyphs", {})) | set(codebook.get("heavenly_stems_aliases", {}))
     binding_chars = {match[0] for match in SET_PATTERN.findall(text)}
-    unknown = sorted(set(re.findall(r"[\u3400-\u9fff\uf900-\ufaff]", text)) - known - binding_chars)
-    return unknown
+    present = set(re.findall(r"[\u3400-\u9fff\uf900-\ufaff]", text))
+    unknown = sorted(present - canonical - retired - binding_chars)
+    legacy_used = sorted(present & retired)
+    return unknown, legacy_used
 
 
 def main() -> int:
@@ -108,11 +111,13 @@ def main() -> int:
     args = parser.parse_args()
 
     if args.lint is not None:
-        unknown = lint(args.lint)
+        unknown, retired_used = lint(args.lint)
+        if retired_used:
+            print("Retired glyphs (decode correctly; prefer the canonical form): " + " ".join(retired_used))
         if unknown:
             print("Non-codebook Hanzi detected: " + " ".join(unknown))
             return 2
-        print("Lint OK: all Hanzi are canonical 1-token codebook roots/operators.")
+        print("Lint OK: all Hanzi are canonical codebook roots/operators.")
         return 0
 
     if args.demo:
@@ -128,7 +133,7 @@ def main() -> int:
             " /api/users, /api/login; p99=812ms. Full payload:"
             " <<ccr:00b2769318645cb0c15f78f0c9fa9934>>"
         )
-        args.wenyan = "设引=@ccr_00b2769318645cb0c15f78f0c9fa9934 查:40,成37,误3:逾→返401∧阻"
+        args.wenyan = "设引=@ccr_00b2769318645cb0c15f78f0c9fa9934 查:40,成37,误3:超→返401与阻"
 
     if args.baseline is None or args.wenyan is None:
         parser.print_help()

@@ -7,8 +7,9 @@ property decode(compact(x)) == x on a corpus of edge cases.
 
 Space savers applied per table, all restored exactly by the decoder:
 - repeated safe string values are bound once (设<char>=value) and referenced
-  by a single 1-token alias char in cells
+  by a single 1-token alias char in cells (子辰午未申一二三四五六七八九十上中下天心)
 - shared value prefixes are bound once and referenced as <alias><suffix>
+- columns are labelled §1..§10 (2 tokens each, identical on every tokenizer)
 - the column with a dominant default value is moved last and declared in the
   header (col=default); rows truncate trailing default cells and the decoder
   pads them back
@@ -33,7 +34,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-STEMS = "甲乙丙丁戊己庚辛壬癸"
+STEMS = [f"§{index}" for index in range(1, 11)]
 VALUE_ALIASES = "子辰午未申一二三四五六七八九十上中下天心"
 SAFE_BARE = re.compile(r"[A-Za-z0-9_.:/@# \-]*")
 NUMERIC = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$")

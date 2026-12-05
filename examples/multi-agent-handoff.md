@@ -6,32 +6,32 @@ compressed stream — the codebook does the rest.
 ## Turn 1 — Planner agent emits bindings + plan
 
 ```
-设甲=services/api/src/routes/orders.ts
-设乙=services/api/src/db/migrations/004_add_index.ts
-甲:测→异∃∨慢查
-故:增乙 索引:user_id,created_at
-若:测成 则:删甲:冗
+设§1=services/api/src/routes/orders.ts
+设§2=services/api/src/db/migrations/004_add_index.ts
+§1:测→异有∨慢查
+故:增§2 索引:user_id,created_at
+若:测成 则:删§1:冗
 ```
 
 Decoded:
 
-> Bound `甲 = services/api/src/routes/orders.ts`,
-> `乙 = services/api/src/db/migrations/004_add_index.ts`.
-> 甲: test → an exception exists OR slow query. Therefore: add 乙, index on
+> Bound `§1 = services/api/src/routes/orders.ts`,
+> `§2 = services/api/src/db/migrations/004_add_index.ts`.
+> §1: test → an exception exists OR slow query. Therefore: add §2, index on
 > (user_id, created_at). If the test succeeds then: remove the redundant block
-> in 甲.
+> in §1.
 
 ## Turn 2 — Executor agent replies (binding already in codebook)
 
 ```
-乙:成
-甲:测 皆成
-∴:删甲:冗 已改
+§2:成
+§1:测 皆成
+故:删§1:冗 已改
 ```
 
 Decoded:
 
-> 乙: success. 甲: tests, all pass. Therefore: the redundant block in 甲 has
+> §2: success. §1: tests, all pass. Therefore: the redundant block in §1 has
 > been modified/removed.
 
 ## Why the handoff gets cheaper every turn
@@ -40,16 +40,18 @@ All counts measured with `tiktoken` (`o200k_base`):
 
 | Exchange | English | wenyan-99 | Reduction |
 |----------|--------:|----------:|----------:|
-| Turn 1 (bindings paid here) | 66 | 61 | ~8% |
-| Turn 2 (bindings already paid) | 36 | 21 | **~42%** |
-| Turns 1+2 combined | 102 | 82 | ~20% |
+| Turn 1 (bindings paid here) | 67 | 65 | ~3% |
+| Turn 2 (bindings already paid) | 27 | 23 | **~15%** |
+| Turns 1+2 combined | 94 | 89 | ~5% |
 
 - The heavy strings (`services/api/src/...`) were paid **once** in Turn 1 via
-  `设`; from then on every mention costs 1–2 tokens (`甲`, `乙`) while English
+  `设`; from then on every mention costs 2 tokens (`§1`, `§2`) while English
   re-spells the full 8–9-token path each time.
-- Turn 2 shows the crossover: 42% saved in a single exchange. In a real
-  session with more turns, the gap keeps widening — path-heavy exchanges
-  amortize past 75%, and longer schema bindings push higher.
+- Alias slots `§N` cost 2 tokens each so the same stream measures identically
+  on every tokenizer; the previous Heavenly Stems were 1 token on `o200k_base`
+  but 2 on `cl100k_base`, which made the savings figure depend on the model.
+  These two turns are short, so the price is visible; the win comes from
+  repetition in longer sessions, where the gap keeps widening.
 - Any human joining the thread sends `解` or runs
   `python3 .opencode/skills/wenyan-99/scripts/decode.py` to expand the stream
   locally at zero model cost.

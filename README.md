@@ -14,12 +14,13 @@ Classical Chinese programming language by Lingdong Huang — and upgrades it int
 a production token-compression protocol for AI coding agents:
 
 - **BPE-safe 1-token Hanzi selection** — every root character
-  (`查 改 增 删 返 误 成 逾 空 缺 阻 测 若 则 非 故 因 皆 异 设 解`) is a
-  high-frequency glyph guaranteed to map to a single token ID in modern
-  tokenizers. No rare/archaic characters that inflate into 2–3 byte tokens.
-- **Formal symbolic logic operators** — `→ ∧ ∨ ¬ ∀ ∃ ∵ ∴ ｜ ≠` fuse directly
+  (`查 改 增 删 返 误 成 超 空 缺 阻 测 若 则 非 故 因 皆 异 设 解`) is a
+  high-frequency glyph that measures at exactly one token when fused into a
+  protocolled line. `scripts/check_tokens.py` asserts that in CI on
+  `o200k_base`, so the claim cannot drift.
+- **Formal symbolic logic operators** — `→ 与 ∨ ¬ ∀ 有 ｜` fuse directly
   with Hanzi roots to express causality, branching, and set logic with zero
-  English connective tissue.
+  English connective tissue. (`∧ ∃ ∵ ∴ ≠` are retired: they cost 2 tokens.)
 - **Dynamic session codebooking (`设`)** — any repeated file path, schema, or
   workflow is bound once to a 1-token Hanzi macro
   (`设鉴=src/middleware/auth.ts:verifyJWT`) and then emitted as a single
@@ -34,7 +35,7 @@ where every token in the context window costs money and attention.
 **wenyan-99（文言文壓縮協議）** 是一個專為 AI 編程代理設計的極致 Token 壓縮技能：
 以高頻文言單字（BPE 安全、單一 Token）結合符號邏輯運算子，並透過 `設` 動態碼簿
 將重複出現的檔案路徑、結構與工作流綁定為單字巨集，大幅降低 LLM 的 Token 消耗。
-單句壓縮率約 48%–67%；在重複引用頻繁的長對話中，攤提後可達 75%–91% 以上。
+單句壓縮率約 57%–71%；在重複引用頻繁的長對話中，攤提後可達 74%–91% 以上。
 詳見上方英文說明與 [examples/](examples/) 範例。
 
 ## Compression Benchmark
@@ -44,11 +45,11 @@ Measured with `tiktoken` (`o200k_base`):
 | Level | Example | Tokens | Reduction |
 |-------|---------|-------:|----------:|
 | 1. Baseline English | `Auth middleware timed out verifying the JWT, so the server returned HTTP 401 and the request was blocked.` | 21 | — |
-| 2. Tier 1+2 `wenyan-99` | `查鉴:逾→返401∧阻` | 11 | **48%** |
-| 3. Tier 3 Codebook `wenyan-99` (single-shot) | `鉴:逾→返401` | 7 | **67%** |
-| 4. Tier 3 amortized — an 8-token path bound via `设`, referenced 10× | `设鉴=src/middleware/auth.ts:verifyJWT` + 9× `鉴:逾→返401` | 80 → 20 | **75%** |
-| 5. Tier 4 表 — redundant 60-record tool output, lossless | `compact.py` output (header-once positional tables) | 3466 → 428 | **88%** |
-| 6. Tier 4 表 — id-heavy 200-record tool output (trace IDs, lossless) | `compact.py` output + prefix factoring, row RLE | 15490 → 1314 | **91.5%** |
+| 2. Tier 1+2 `wenyan-99` | `查鉴:超→返401与阻` | 9 | **57%** |
+| 3. Tier 3 Codebook `wenyan-99` (single-shot) | `鉴:超→返401` | 6 | **71%** |
+| 4. Tier 3 amortized — an 8-token path bound via `设`, referenced 10× | `设鉴=src/middleware/auth.ts:verifyJWT` + 9× `鉴:超→返401` | 80 → 21 | **74%** |
+| 5. Tier 4 表 — redundant 60-record tool output, lossless | `compact.py` output (header-once positional tables) | 3466 → 432 | **87.5%** |
+| 6. Tier 4 表 — id-heavy 200-record tool output (trace IDs, lossless) | `compact.py` output + prefix factoring, row RLE | 15490 → 1318 | **91.5%** |
 | 7. Session ledger — identical repeat tool call (lossless) | 2nd call via `compact.py --ledger` | 3466 → 14 | **99.6%** |
 | 8. Session ledger — poll with 20% row drift (lossless) | 2nd call via `compact.py --ledger` | 3466 → 64 | **98.2%** |
 
@@ -105,9 +106,10 @@ wenyan-99/
 ├── .github/workflows/validate-skill.yml       # CI validating frontmatter, JSON & Python CLI
 ├── examples/
 │   ├── debugging-session.md                   # Before/After comparison
-│   └── multi-agent-handoff.md                 # Agent-to-agent codebook compression walkthrough
+│   ├── multi-agent-handoff.md                 # Agent-to-agent codebook compression walkthrough
+│   └── tool-output-traffic.md                 # Tier-4 structured payload walkthrough
 └── .opencode/skills/wenyan-99/
-    ├── SKILL.md                               # Core OpenCode skill (YAML frontmatter + 3-Tier Protocol)
+    ├── SKILL.md                               # Core OpenCode skill (YAML frontmatter + 5-tier protocol)
     ├── references/codebook.json               # Canonical expansion dictionary
     ├── references/bpe-token-guide.md          # 1-token Hanzi selection rules
     └── scripts/
@@ -115,6 +117,7 @@ wenyan-99/
         ├── decode.py                          # Zero-dependency CLI decoder (prose + 表 inverse)
         ├── bridge.py                          # Tier-5 mixed caveman/wenyan transcript bridge
         ├── verify_tokens.py                   # Token-savings calculator & lint checker
+        ├── check_tokens.py                    # CI guard: every canonical glyph is 1 token
         ├── selftest.py                        # Lossless round-trip property test
         └── bench.py                           # Reproducible mixed-workload benchmark
 ```

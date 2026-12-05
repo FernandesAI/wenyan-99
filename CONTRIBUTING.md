@@ -6,12 +6,13 @@ Thanks for your interest in improving **wenyan-99** (文言文壓縮協議).
 
 1. Fork the repository and create a feature branch.
 2. Keep all skill content inside `.opencode/skills/wenyan-99/`.
-3. Ensure every Hanzi root added to `references/codebook.json` is a high-frequency, BPE-safe 1-token character — never archaic or rare Hanzi that split into multiple byte-level tokens.
+3. Ensure every Hanzi root added to `references/codebook.json` is a high-frequency, BPE-safe 1-token character — never archaic or rare Hanzi that split into multiple byte-level tokens. Prove it with `scripts/check_tokens.py`; CI fails if any canonical glyph costs more than one token.
 4. Keep `SKILL.md` under 180 lines so progressive context loading stays cheap.
 5. Run the validators before opening a PR:
 
 ```bash
-python3 .opencode/skills/wenyan-99/scripts/decode.py "查auth.ts:42 : 逾→返401"
+python3 .opencode/skills/wenyan-99/scripts/decode.py "查auth.ts:42 : 超→返401"
+python3 .opencode/skills/wenyan-99/scripts/check_tokens.py
 python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --demo
 ```
 
