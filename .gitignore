@@ -1,12 +1,24 @@
-.DS_Store
+# Python
+__pycache__/
+*.py[cod]
+*.pyc
+.venv/
+venv/
+*.egg-info/
+
+# Node
 node_modules/
-build/wenyan-linux
-build/wenyan-macos
-build/wenyan-win.exe
-temp
-dist
-/tools/calendar.html
-藏書樓
-.node-xmlhttprequest-*
-typings
-tools/wiki/repo
+
+# Environment & secrets
+.env
+.env.*
+
+# OS artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.idea/
+.vscode/
+*.swp
