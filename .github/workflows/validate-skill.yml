@@ -90,6 +90,9 @@ jobs:
       - name: Benchmark smoke
         run: python3 .opencode/skills/wenyan-99/scripts/bench.py
 
+      - name: Caveman comparison (skips without the binary)
+        run: python3 .opencode/skills/wenyan-99/scripts/bench_caveman.py
+
       - name: Codebook round-trip check
         run: |
           python3 - <<'PY'
