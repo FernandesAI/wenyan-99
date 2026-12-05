@@ -53,28 +53,36 @@ jobs:
           path = Path(".opencode/skills/wenyan-99/references/codebook.json")
           data = json.loads(path.read_text(encoding="utf-8"))
 
-          for key in ("verbs_and_states", "operators", "heavenly_stems_aliases"):
+          for key in ("verbs_and_states", "operators", "session_alias_slots"):
               assert key in data and isinstance(data[key], dict), f"codebook.json missing '{key}'"
 
-          required_roots = ["查", "改", "增", "删", "返", "误", "成", "逾", "空",
+          required_roots = ["查", "改", "增", "删", "返", "误", "成", "超", "空",
                             "缺", "阻", "测", "若", "则", "非", "故", "因", "皆",
                             "异", "设", "解"]
           missing = [r for r in required_roots if r not in data["verbs_and_states"]]
           assert not missing, f"codebook.json missing roots: {missing}"
+
+          retired = set(data.get("legacy_glyphs", {})) | set(data.get("heavenly_stems_aliases", {}))
+          clash = retired & (set(data["verbs_and_states"]) | set(data["operators"]))
+          assert not clash, f"retired glyphs still declared canonical: {sorted(clash)}"
           print("codebook.json OK")
           PY
 
       - name: Smoke test decode.py
         run: |
-          python3 .opencode/skills/wenyan-99/scripts/decode.py "设鉴=auth.ts:42 鉴:逾→返401" | tee /tmp/decode_out.txt
+          python3 .opencode/skills/wenyan-99/scripts/decode.py "设鉴=auth.ts:42 鉴:超→返401" | tee /tmp/decode_out.txt
           grep -q "401" /tmp/decode_out.txt
           grep -qi "auth.ts:42" /tmp/decode_out.txt
-          echo "设鉴=auth.ts:42 鉴:逾→返401" | python3 .opencode/skills/wenyan-99/scripts/decode.py
+          echo "设鉴=auth.ts:42 鉴:超→返401" | python3 .opencode/skills/wenyan-99/scripts/decode.py
+          python3 .opencode/skills/wenyan-99/scripts/decode.py "鉴:逾→返401∧阻" | grep -q "timeout/exceed"
 
       - name: Smoke test verify_tokens.py
         run: |
           python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --demo
-          python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --lint "设鉴=auth.ts:42 查鉴:逾→返401"
+          python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --lint "设鉴=auth.ts:42 查鉴:超→返401"
+
+      - name: Codebook token safety (1 token per glyph)
+        run: python3 .opencode/skills/wenyan-99/scripts/check_tokens.py --verbose
 
       - name: Tier-4 lossless round-trip
         run: python3 .opencode/skills/wenyan-99/scripts/selftest.py
@@ -122,11 +130,11 @@ jobs:
           hexpart = handle[4:]
           mixed = (
               "设鉴=auth.ts:verifyJWT\n"
-              "查鉴:逾→返401\n"
+              "查鉴:超→返401\n"
               "… 37 lines elided (caveman): status=200 rate=0.92\n"
               f"handle: <<ccr:{hexpart}>>\n"
               f"设引=@{handle}\n"
-              "引:异∧故:查\n"
+              "引:异与故:查\n"
           )
           out = decode.decode(mixed, decode.load_codebook())
           assert out.count(handle) == mixed.count(handle), f"decode.py altered handle: {out!r}"

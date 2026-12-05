@@ -7,8 +7,8 @@ the form 设[Char]=[Meaning]. Tier-4 表 documents (produced by scripts/compact.
 are reconstructed into the exact original JSON.
 
 Usage:
-    python3 decode.py "查auth.ts:42 : 逾→返401"
-    echo "设鉴=auth.ts:42 鉴:逾→返401" | python3 decode.py
+    python3 decode.py "查auth.ts:42 : 超→返401"
+    echo "设鉴=auth.ts:42 鉴:超→返401" | python3 decode.py
     python3 decode.py table.wy99            # Tier-4: prints exact JSON
 """
 
@@ -118,14 +118,24 @@ def tidy(text: str) -> str:
     return text.strip(" |")
 
 
-def decode(text: str, codebook: dict) -> str:
+def build_dictionaries(codebook: dict) -> tuple:
+    """Canonical roots/operators, plus retired glyphs expanded in a second
+    pass so a retired meaning that mentions its replacement never re-expands."""
     roots = dict(codebook.get("verbs_and_states", {}))
     operators = dict(codebook.get("operators", {}))
+    retired = dict(codebook.get("heavenly_stems_aliases", {}))
+    retired.update(codebook.get("legacy_glyphs", {}))
+    return roots, operators, retired
+
+
+def decode(text: str, codebook: dict) -> str:
+    roots, operators, retired = build_dictionaries(codebook)
     text = register_session_bindings(text, roots)
     text, caveman_spans = protect_caveman(text)
     text, spans = protect_ascii(text)
     text = expand_operators(text, operators)
     text = expand_glyphs(text, roots)
+    text = expand_glyphs(text, retired)
     text = restore_ascii(text, spans)
     text = tidy(text)
     return restore_caveman(text, caveman_spans)

@@ -50,7 +50,7 @@ PROSE_BASELINE = (
 
 PROSE_WENYAN = (
     "设环=staging 设迁=004_add_index\n"
-    "测:3逾5000→阻∧返1\n"
+    "测:3超5000→阻与返1\n"
     "因:缺迁@环 故:增迁,再测\n"
     "若:皆成 则:返0,改log"
 )

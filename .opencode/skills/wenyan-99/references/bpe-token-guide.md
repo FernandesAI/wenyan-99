@@ -3,46 +3,80 @@
 ## Why BPE safety matters
 
 Modern LLM tokenizers (BPE, SentencePiece, Unigram) tokenize text at the byte or
-subword level. Common Hanzi appear in the tokenizer vocabulary as **single token
-IDs**. Rare or archaic Hanzi do not: they decompose into 2–3 UTF-8 byte tokens
-(each Hanzi character is 3 bytes in UTF-8), which **multiplies** cost instead of
-compressing it.
+subword level. A glyph only compresses if the tokenizer already knows it: a
+character that is outside the vocabulary decomposes into 2–3 UTF-8 byte tokens
+(each Hanzi is 3 bytes), which **multiplies** cost instead of compressing it.
 
-A character is only admissible to `wenyan-99` if it encodes to exactly one token
-across major tokenizers (GPT o200k/cl100k, Claude, Gemini, Llama, Qwen, DeepSeek).
+## Measure in context, not in isolation
+
+A glyph's cost depends on what it is fused to and on the tokenizer. The honest
+test is the one the protocol actually uses: a glyph attached directly to a
+neighbouring root.
+
+```python
+cost = lambda s: len(enc.encode(s))
+glyph_cost = cost("查" + glyph) - cost("查")   # 1 means safe
+```
+
+Measured 2026-12 with `tiktoken 0.14.0`:
+
+| Glyph set | `o200k_base` | `cl100k_base` |
+|-----------|--------------|---------------|
+| 37 canonical roots/operators | 37/37 are 1 token | 24/37 are 1 token (`删 返 缺 阻 测 若 假 故 皆 ∨ ∀ ｜ Δ` cost 2) |
+| `§1`…`§10` alias slots | 2 tokens each | 2 tokens each |
+| 16 retired glyphs (`逾 ∧ ∃ ∵ ∴ ≠ 甲`–`癸`) | 11 are 2 tokens | all 16 are 2 tokens |
+
+`o200k_base` (GPT-4o class and successors) is the supported target. Under the
+older `cl100k_base` the protocol still works but saves less; the canonical set
+is deliberately not shrunk further, because the remaining offenders are core
+roots (`返` return, `故` therefore, `测` test) whose replacements cost
+readability without fixing the primary target.
+
+The earlier revision of this skill claimed 1-token safety for 50 glyphs. That
+claim was false for 11 of them in `o200k_base` and for 29 of them in
+`cl100k_base`: `逾` (timeout) and `∧` (AND) were the most common offenders.
+`scripts/check_tokens.py` now asserts the claim in CI so it cannot rot again.
 
 ## Rules
 
-1. **High frequency wins.** Only use characters in the ~3,000 most frequent
-   Modern Standard + Classical Chinese set. Frequency correlates strongly with
-   1-token vocabulary membership.
-2. **Ban composition radicals as standalone glyphs.** Characters like `斖`,
-   `齉`, `爨` are 3+ byte tokens. Never use them.
-3. **Prefer verb/state roots.** A compression alphabet of ~20 verbs/states
-   (`查改增删返误成逾空缺阻测若则非故因皆异设解`) covers most diagnostic
-   reasoning without any rare glyphs.
-4. **Fuse with operators, don't paraphrase.** `逾→返401` (4 tokens) beats
-   "the request timed out and returned 401" (9 tokens).
-5. **Alias repeated heavy strings once with `设`.** A 40-character file path
-   bound to `鉴` amortizes to 1 token per subsequent mention — this is the
-   Tier 3 layer that reaches 99% amortized savings.
-6. **Never tokenize-test inside the agent.** Tokenizers differ per model. When
-   in doubt, stay inside the canonical codebook (`references/codebook.json`)
-   rather than improvising new Hanzi.
+1. **Only emit glyphs from `references/codebook.json`.** They are the ones CI
+   verifies. Improvising new Hanzi is how the 11 bad glyphs got in.
+2. **Ban rare or archaic Hanzi.** Characters like `斖`, `齉`, `爨` split into
+   3+ byte tokens. Never use them.
+3. **Fuse, don't paraphrase.** `超→返401` beats "the request timed out and
+   returned 401".
+4. **Alias repeated heavy strings once with `设`.** A 40-character path bound to
+   `鉴` amortizes to 1 token per later mention — the Tier-3 layer.
+5. **Session slots are `§1`…`§10`.** Two tokens each but identical on every
+   tokenizer. Heavenly Stems `甲`–`癸` were 1 token on `o200k_base` and 2 on
+   `cl100k_base`, which made cost model-dependent; they still decode.
+6. **Never tokenize-test by intuition.** Run `check_tokens.py`, or stay inside
+   the codebook.
+
+## Retired glyphs
+
+Retired glyphs keep decoding (backwards compatibility) but must never be
+emitted by new compression:
+
+| Retired | Write instead | Meaning |
+|---------|---------------|---------|
+| `逾` | `超` | timeout/exceed |
+| `∧` | `与` | AND |
+| `∃` | `有` | exists |
+| `∵` | `因` | because |
+| `∴` | `故` | therefore |
+| `≠` | `非` | not / not equals |
+| `甲`…`癸` | `§1`…`§10` | session alias slots |
+
+`scripts/verify_tokens.py --lint` reports retired glyphs as a warning and exits
+0; unknown Hanzi still exit 2.
 
 ## Quick check locally
 
 ```bash
 python3 -m pip install tiktoken  # optional
+python3 .opencode/skills/wenyan-99/scripts/check_tokens.py --verbose
 python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py \
   --baseline "The auth check timed out and returned 401; retry the request." \
-  --wenyan "鉴:逾→返401｜测"
+  --wenyan "鉴:超→返401｜测"
 ```
-
-## Heuristic frequency tiers
-
-| Tier | Characters | Verdict |
-|------|-----------|---------|
-| Top 1,000 frequent | 查 改 增 删 返 误 成 空 若 则 非 故 因 皆 | Always 1-token. Preferred. |
-| Top 3,000 frequent | 逾 缺 阻 测 异 设 解 | 1-token on major tokenizers. Safe. |
-| Rare / archaic | 斖 齉 爨 彟 | 2–3 byte tokens. Forbidden. |

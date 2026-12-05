@@ -184,14 +184,15 @@ def caveman_checks() -> list:
     elision = "… 37 lines elided (caveman): status=200 rate=0.92 p99=812ms"
     mixed = (
         "设鉴=auth.ts:verifyJWT\n"
-        "查鉴:逾→返401∧阻\n"
+        "查鉴:超→返401与阻\n"
         f"{elision}\n"
         f"handle: <<ccr:{hexpart}>>\n"
         f"设引=@{handle}\n"
-        "引:异∧故:查\n"
+        "引:异与故:查\n"
     )
     plain = f"plain English line with {handle} inside\n"
     raw = f"查:{handle} 故:查\n"
+    legacy = "查鉴:逾→返401∧阻 ∵∴≠\n"
     return [
         (
             "mixed transcript",
@@ -200,6 +201,7 @@ def caveman_checks() -> list:
         ),
         ("plain line with handle", plain, [handle]),
         ("raw handle beside roots", raw, [handle, "[inspect/query]"]),
+        ("retired glyphs still decode", legacy, ["timeout/exceed", "AND"]),
     ]
 
 

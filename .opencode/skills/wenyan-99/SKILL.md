@@ -17,8 +17,9 @@ Achieve **85% to 99% token reduction** compared to standard English while preser
 
 ## Tier 1 — BPE-Safe Classical Chinese (Wenyan)
 
-Use high-frequency, single-character Classical Chinese roots guaranteed to map to
-**1 single BPE token ID** in modern LLM tokenizers:
+Use high-frequency, single-character Classical Chinese roots that measure at
+**1 BPE token** when fused into a protocolled line (`o200k_base`, asserted by
+`scripts/check_tokens.py` in CI):
 
 | Root | Meaning | Root | Meaning |
 |------|---------|------|---------|
@@ -29,7 +30,7 @@ Use high-frequency, single-character Classical Chinese roots guaranteed to map t
 | `返` | return | `故` | therefore |
 | `误` | error | `因` | because |
 | `成` | success | `皆` | all |
-| `逾` | timeout/exceed | `异` | exception/diff |
+| `超` | timeout/exceed | `异` | exception/diff |
 | `空` | null/empty | `设` | define/bind |
 | `缺` | missing | `解` | decompress/translate |
 | `阻` | blocked | | |
@@ -37,21 +38,26 @@ Use high-frequency, single-character Classical Chinese roots guaranteed to map t
 Strictly **forbid** archaic or rare Hanzi that split into 2–3 UTF-8 byte-level
 tokens. If unsure a character is 1-token, replace it with a root from this table.
 
+Every glyph above measures **exactly 1 token** fused to a neighbouring root
+under `o200k_base` (`scripts/check_tokens.py`, CI). Older `cl100k_base`
+tokenizers cost 2 tokens for some core roots: savings shrink, protocol works.
+Retired glyphs (`逾 ∧ ∃ ∵ ∴ ≠`) still decode but are never emitted.
+
 ## Tier 2 — Symbolic Logic Operator Fusion
 
 Fuse Hanzi roots directly with 1-token ASCII/Unicode math operators:
 
 - `→` — leads to / returns / causes
-- `∧` / `∨` — AND / OR
+- `与` / `∨` — AND / OR
 - `¬` — NOT
-- `∀` / `∃` — for all / exists
-- `∵` / `∴` — because / therefore
+- `∀` / `有` — for all / exists
+- `因` / `故` — because / therefore (roots in Tier 1)
 - `｜` — ELSE / alternative branch
-- `=` / `≠` / `>` / `<` — comparisons
+- `=` / `>` / `<` — comparisons (`非` = not, `异` = diff)
 - `:` — target / property binding
 
 Composition pattern: `SUBJECT:ROOT→RESULT｜ROOT2`. Example:
-`测:auth 逾→返401｜误→返403`
+`测:auth 超→返401｜误→返403`
 
 ## Tier 3 — Dynamic Session Codebook (The 99% Layer)
 
@@ -65,19 +71,20 @@ session, bind it **once** to a 1-token Hanzi macro:
 On all subsequent turns, emit *only* that single character:
 
 ```
-鉴:逾→返401
+鉴:超→返401
 ```
 
 Full example of a compressed session exchange:
 
 ```
 设态=src/store/session.ts:setToken
-态:缺参数→误∧返400｜成→返200
+态:缺参数→误与返400｜成→返200
 ```
 
-Session variables may also use the Heavenly Stems aliases for rapid identifier
-aliasing: `甲` `乙` `丙` `丁` `戊` `己` `庚` `辛` `壬` `癸`
-(see `references/codebook.json → heavenly_stems_aliases`).
+Session variables may also use the numbered alias slots `§1` … `§10` for rapid
+identifier aliasing (2 tokens per slot, identical on every tokenizer).
+(see `references/codebook.json → session_alias_slots`; Heavenly Stems `甲`–`癸`
+still decode as legacy slot aliases.)
 
 ## Tier 4 — Structured Dialect (表)
 
@@ -91,13 +98,13 @@ positional tables; `scripts/decode.py` restores the exact original document.
 Grammar — bind the schema once, then emit positional rows:
 
 ```
-设表1=$=甲:status,乙:path,丙:latency_ms
+设表1=$=§1:status,§2:path,§3:latency_ms
 401,/api/x,342
 200,/api/y,89
 ```
 
 - `设表N=<path>=` — table N located at JSON path (`$` = root document);
-  columns aliased to heavenly stems (beyond 10 columns, `key:key`)
+  columns labelled with alias slots `§1`…`§10` (beyond 10 columns, `key:key`)
 - Rows are positional; cells: `空`=null, `真`=true, `假`=false; bare strings
   must be safe ASCII, anything else (commas, quotes, newlines,
   numeric-looking strings, nested objects) is JSON-quoted and restored
@@ -118,7 +125,7 @@ Grammar — bind the schema once, then emit positional rows:
   the JSON costs 3466. Ledger-mode payloads decode only with the same
   `--ledger` file; without it decode.py falls back safely.
 - A column whose top value covers ≥50% of rows is declared in the header
-  (`己:cache_hit=真`), moved last, and elided from rows where it holds the
+  (`§6:cache_hit=真`), moved last, and elided from rows where it holds the
   default; the decoder pads elided cells back exactly
 - The non-tabular remainder of the document travels once in
   `设实=<compact json>`
@@ -126,8 +133,7 @@ Grammar — bind the schema once, then emit positional rows:
   `Δ<n>` deltas; bind the repeated log prefix once with `设`
 - Generate/restore mechanically: `compact.py [--ledger file]` compresses,
   `decode.py [--ledger file]` restores the exact original; `selftest.py`
-  proves losslessness in CI (22 cases + 5 ledger sequences,
-  `decode(compact(x, L), L) == x`)
+  proves losslessness in CI (22 cases + 5 ledger + 4 caveman fixtures)
 
 ## Tier 5 — Caveman Interop
 
@@ -169,7 +175,7 @@ Full prose, no shorthand, no operators left unexpanded.
 For zero-token local expansion outside the model, run:
 
 ```bash
-python3 .opencode/skills/wenyan-99/scripts/decode.py "设鉴=auth.ts:42 鉴:逾→返401"
+python3 .opencode/skills/wenyan-99/scripts/decode.py "设鉴=auth.ts:42 鉴:超→返401"
 ```
 
 The decoder auto-registers inline `设[X]=[Meaning]` bindings and expands all
