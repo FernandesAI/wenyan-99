@@ -61,18 +61,24 @@ def register_session_bindings(text: str, roots: dict) -> str:
     return SET_PATTERN.sub(_bind, text)
 
 
+def ascii_mark(index: int) -> str:
+    """Placeholder whose index is a private-use glyph, so a later span can
+    never match a digit inside an earlier guard (e.g. "4" inside "\\x004\\x00")."""
+    return f"{GUARD}{chr(0xF1000 + index)}{GUARD}"
+
+
 def protect_ascii(text: str) -> tuple:
     """Replace ASCII runs (paths, identifiers, numbers) with guards so
     operator expansion cannot mangle them."""
     spans = PROTECTED_PATTERN.findall(text)
     for index, span in enumerate(spans):
-        text = text.replace(span, f"{GUARD}{index}{GUARD}", 1)
+        text = text.replace(span, ascii_mark(index), 1)
     return text, spans
 
 
 def restore_ascii(text: str, spans: list) -> str:
     for index, span in enumerate(spans):
-        text = text.replace(f"{GUARD}{index}{GUARD}", span)
+        text = text.replace(ascii_mark(index), span)
     return text
 
 

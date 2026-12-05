@@ -193,6 +193,7 @@ def caveman_checks() -> list:
     plain = f"plain English line with {handle} inside\n"
     raw = f"查:{handle} 故:查\n"
     legacy = "查鉴:逾→返401∧阻 ∵∴≠\n"
+    duplicates = "1 2 3 5 6 7 4 4\n"
     return [
         (
             "mixed transcript",
@@ -202,6 +203,7 @@ def caveman_checks() -> list:
         ("plain line with handle", plain, [handle]),
         ("raw handle beside roots", raw, [handle, "[inspect/query]"]),
         ("retired glyphs still decode", legacy, ["timeout/exceed", "AND"]),
+        ("duplicate ascii guards", duplicates, ["1 2 3 5 6 7 4 4"]),
     ]
 
 
