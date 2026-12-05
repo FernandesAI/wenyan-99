@@ -79,6 +79,42 @@ Session variables may also use the Heavenly Stems aliases for rapid identifier
 aliasing: `甲` `乙` `丙` `丁` `戊` `己` `庚` `辛` `壬` `癸`
 (see `references/codebook.json → heavenly_stems_aliases`).
 
+## Tier 4 — Structured Dialect (表)
+
+Route by content type before compressing: prose → Tiers 1–3; raw code → fenced
+verbatim; **structured tool output (JSON records, log streams) → Tier 4**.
+Never apply the prose dialect to JSON.
+
+Tier 4 is lossless: `scripts/compact.py` converts JSON into header-once
+positional tables; `scripts/decode.py` restores the exact original document.
+
+Grammar — bind the schema once, then emit positional rows:
+
+```
+设表1=$=甲:status,乙:path,丙:latency_ms
+401,/api/x,342
+200,/api/y,89
+```
+
+- `设表N=<path>=` — table N located at JSON path (`$` = root document);
+  columns aliased to heavenly stems (beyond 10 columns, `key:key`)
+- Rows are positional; cells: `空`=null, `真`=true, `假`=false; bare strings
+  must be safe ASCII, anything else (commas, quotes, newlines,
+  numeric-looking strings, nested objects) is JSON-quoted and restored
+  exactly
+- Repeated safe values (≥2 occurrences, ≥6 chars) are bound once below the
+  header as `设<char>=<value>` (aliases `子辰午未申一二三四五六七八九十上中下天心`)
+  and referenced by that single character in cells
+- A column whose top value covers ≥50% of rows is declared in the header
+  (`己:cache_hit=真`), moved last, and elided from rows where it holds the
+  default; the decoder pads elided cells back exactly
+- The non-tabular remainder of the document travels once in
+  `设实=<compact json>`
+- Log streams: bind the timestamp base with `设T0=<epoch>` and emit per-line
+  `Δ<n>` deltas; bind the repeated log prefix once with `设`
+- Generate/restore mechanically: `compact.py` compresses, `decode.py`
+  restores the exact original; `selftest.py` proves losslessness in CI
+
 ## Preservation Invariants
 
 Never compress the following — always emit them verbatim, wrapped in normal
@@ -88,8 +124,12 @@ code formatting:
 - Variable and function identifiers
 - CLI commands
 - File paths and URLs
-- JSON keys
 - Exact numbers (line numbers, counts, ports, versions)
+- JSON **values** — always verbatim
+
+Exception (aliasing ≠ compression): JSON **keys** may be aliased in Tier 4
+tables because the schema is bound once and the decoder restores the exact
+original keys. Data values themselves are never rewritten.
 
 Write all surrounding analysis, diffs, plans, and reasoning in `wenyan-99`.
 

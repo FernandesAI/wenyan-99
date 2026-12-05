@@ -18,6 +18,8 @@
     "若": "if",
     "则": "then",
     "非": "not",
+    "真": "true",
+    "假": "false",
     "故": "therefore",
     "因": "because",
     "皆": "all",
@@ -39,7 +41,9 @@
     "≠": "not equals",
     ">": "greater than",
     "<": "less than",
-    ":": "target / property binding"
+    ":": "target / property binding",
+    "表": "table schema binding (header-once positional rows)",
+    "Δ": "delta from bound baseline"
   },
   "heavenly_stems_aliases": {
     "甲": "session variable 甲 (jia) — first aliased identifier/path",

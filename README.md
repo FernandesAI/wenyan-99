@@ -47,6 +47,7 @@ Measured with `tiktoken` (`o200k_base`):
 | 2. Tier 1+2 `wenyan-99` | `查鉴:逾→返401∧阻` | 11 | **48%** |
 | 3. Tier 3 Codebook `wenyan-99` (single-shot) | `鉴:逾→返401` | 7 | **67%** |
 | 4. Tier 3 amortized — an 8-token path bound via `设`, referenced 10× | `设鉴=src/middleware/auth.ts:verifyJWT` + 9× `鉴:逾→返401` | 80 → 20 | **75%** |
+| 5. Tier 4 表 — redundant 60-record tool output, lossless | `compact.py` output (header-once positional tables) | 3466 → 428 | **88%** |
 
 Single-shot savings depend on how much connective prose the English carries.
 The compounding win is Tier 3: every repeated file path, schema, or workflow
@@ -54,6 +55,13 @@ that English re-spells in full costs `wenyan-99` one character. Amortized
 savings scale with repetition — 75% for an 8-token path after 10 mentions,
 91% for a 25-token schema path after 20 — which is where the "up to 99%"
 ceiling comes from in long, repetition-heavy agent sessions.
+
+For the other half of agent traffic — structured tool output — the Tier 4
+**表 dialect** compresses JSON losslessly (header-once positional tables,
+value codebooking, default-column elision): 70% on adversarial uniform
+payloads, 88% on redundant ones, with `decode.py` restoring the exact
+original. See [examples/tool-output-traffic.md](examples/tool-output-traffic.md)
+and reproduce with `scripts/bench.py`.
 
 ## Quick Installation
 
@@ -92,8 +100,11 @@ wenyan-99/
     ├── references/codebook.json               # Canonical expansion dictionary
     ├── references/bpe-token-guide.md          # 1-token Hanzi selection rules
     └── scripts/
-        ├── decode.py                          # Zero-dependency CLI decoder
-        └── verify_tokens.py                   # Token-savings calculator & lint checker
+        ├── compact.py                         # Tier-4 lossless JSON → 表 compressor
+        ├── decode.py                          # Zero-dependency CLI decoder (prose + 表 inverse)
+        ├── verify_tokens.py                   # Token-savings calculator & lint checker
+        ├── selftest.py                        # Lossless round-trip property test
+        └── bench.py                           # Reproducible mixed-workload benchmark
 ```
 
 ## Credits & License

@@ -76,6 +76,12 @@ jobs:
           python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --demo
           python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --lint "设鉴=auth.ts:42 查鉴:逾→返401"
 
+      - name: Tier-4 lossless round-trip
+        run: python3 .opencode/skills/wenyan-99/scripts/selftest.py
+
+      - name: Benchmark smoke
+        run: python3 .opencode/skills/wenyan-99/scripts/bench.py
+
       - name: Codebook round-trip check
         run: |
           python3 - <<'PY'
