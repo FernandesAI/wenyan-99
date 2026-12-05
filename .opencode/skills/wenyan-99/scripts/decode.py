@@ -18,7 +18,7 @@ from pathlib import Path
 CODEBOOK_PATH = Path(__file__).resolve().parent.parent / "references" / "codebook.json"
 
 SET_PATTERN = re.compile(r"设\s*([^\s=]+?)\s*=\s*(\S+)")
-PROTECTED_PATTERN = re.compile(r"[A-Za-z0-9_.:/\-]+")
+PROTECTED_PATTERN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.:/\-]*)")
 GUARD = "\x00"
 
 
@@ -79,9 +79,9 @@ def decode(text: str, codebook: dict) -> str:
     roots = dict(codebook.get("verbs_and_states", {}))
     operators = dict(codebook.get("operators", {}))
     text = register_session_bindings(text, roots)
-    text = expand_glyphs(text, roots)
     text, spans = protect_ascii(text)
     text = expand_operators(text, operators)
+    text = expand_glyphs(text, roots)
     text = restore_ascii(text, spans)
     return tidy(text)
 

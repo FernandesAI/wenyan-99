@@ -29,15 +29,31 @@ a production token-compression protocol for AI coding agents:
 Built for **OpenCode**, **Claude Code**, **Cursor**, and multi-agent pipelines
 where every token in the context window costs money and attention.
 
+## 中文概述
+
+**wenyan-99（文言文壓縮協議）** 是一個專為 AI 編程代理設計的極致 Token 壓縮技能：
+以高頻文言單字（BPE 安全、單一 Token）結合符號邏輯運算子，並透過 `設` 動態碼簿
+將重複出現的檔案路徑、結構與工作流綁定為單字巨集，大幅降低 LLM 的 Token 消耗。
+單句壓縮率約 48%–67%；在重複引用頻繁的長對話中，攤提後可達 75%–91% 以上。
+詳見上方英文說明與 [examples/](examples/) 範例。
+
 ## Compression Benchmark
+
+Measured with `tiktoken` (`o200k_base`):
 
 | Level | Example | Tokens | Reduction |
 |-------|---------|-------:|----------:|
-| 1. Baseline English | `Auth middleware timed out verifying the JWT, so the server returned HTTP 401 and the request was blocked.` | 46 | — |
-| 2. Tier 1+2 `wenyan-99` | `查鉴:逾→返401∧阻` | 11 | **76%** |
-| 3. Tier 3 Codebook `wenyan-99` (amortized, after `设鉴=...` binding) | `鉴:逾→返401` | 4 | **91%–99%** |
+| 1. Baseline English | `Auth middleware timed out verifying the JWT, so the server returned HTTP 401 and the request was blocked.` | 21 | — |
+| 2. Tier 1+2 `wenyan-99` | `查鉴:逾→返401∧阻` | 11 | **48%** |
+| 3. Tier 3 Codebook `wenyan-99` (single-shot) | `鉴:逾→返401` | 7 | **67%** |
+| 4. Tier 3 amortized — an 8-token path bound via `设`, referenced 10× | `设鉴=src/middleware/auth.ts:verifyJWT` + 9× `鉴:逾→返401` | 80 → 20 | **75%** |
 
-Same factual entropy. Same executable precision. ~1/10th the tokens.
+Single-shot savings depend on how much connective prose the English carries.
+The compounding win is Tier 3: every repeated file path, schema, or workflow
+that English re-spells in full costs `wenyan-99` one character. Amortized
+savings scale with repetition — 75% for an 8-token path after 10 mentions,
+91% for a 25-token schema path after 20 — which is where the "up to 99%"
+ceiling comes from in long, repetition-heavy agent sessions.
 
 ## Quick Installation
 

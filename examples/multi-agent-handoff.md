@@ -34,12 +34,22 @@ Decoded:
 > 乙: success. 甲: tests, all pass. Therefore: the redundant block in 甲 has
 > been modified/removed.
 
-## Why the handoff is nearly free
+## Why the handoff gets cheaper every turn
+
+All counts measured with `tiktoken` (`o200k_base`):
+
+| Exchange | English | wenyan-99 | Reduction |
+|----------|--------:|----------:|----------:|
+| Turn 1 (bindings paid here) | 66 | 61 | ~8% |
+| Turn 2 (bindings already paid) | 36 | 21 | **~42%** |
+| Turns 1+2 combined | 102 | 82 | ~20% |
 
 - The heavy strings (`services/api/src/...`) were paid **once** in Turn 1 via
-  `设`, then cost 1 token each (`甲`, `乙`) for the rest of the session.
-- The entire Turn 2 exchange is **~9 tokens** versus ~55 tokens in English —
-  a **~84%** reduction before amortization; repeated turns approach **99%**.
+  `设`; from then on every mention costs 1–2 tokens (`甲`, `乙`) while English
+  re-spells the full 8–9-token path each time.
+- Turn 2 shows the crossover: 42% saved in a single exchange. In a real
+  session with more turns, the gap keeps widening — path-heavy exchanges
+  amortize past 75%, and longer schema bindings push higher.
 - Any human joining the thread sends `解` or runs
   `python3 .opencode/skills/wenyan-99/scripts/decode.py` to expand the stream
   locally at zero model cost.

@@ -1,6 +1,7 @@
 ---
 name: wenyan-99
 description: 文言文壓縮協議 — An ultra-dense Classical Chinese & symbolic logic skill for AI Agents that cuts LLM token usage by up to 99%. Invoke when minimizing token expenditure, compressing agent reasoning/logs, or operating in zero-filler diagnostic mode.
+license: MIT
 ---
 
 # wenyan-99 — 文言文壓縮協議

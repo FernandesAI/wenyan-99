@@ -17,6 +17,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install optional exact tokenizer
+        run: pip install tiktoken || true
+
       - name: Validate SKILL.md YAML frontmatter
         run: |
           python3 - <<'PY'
@@ -72,3 +75,28 @@ jobs:
         run: |
           python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --demo
           python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --lint "设鉴=auth.ts:42 查鉴:逾→返401"
+
+      - name: Codebook round-trip check
+        run: |
+          python3 - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          skill = Path(".opencode/skills/wenyan-99")
+          sys.path.insert(0, str(skill / "scripts"))
+          import decode
+
+          cb = json.loads((skill / "references" / "codebook.json").read_text(encoding="utf-8"))
+
+          for char, meaning in cb["verbs_and_states"].items():
+              out = decode.decode(char, cb)
+              assert char not in out, f"root {char!r} did not expand: {out!r}"
+
+          for op, meaning in cb["operators"].items():
+              out = decode.decode(op, cb)
+              first_word = meaning.split(" /")[0].split()[0].lower()
+              assert first_word in out.lower(), f"operator {op!r} did not expand: {out!r}"
+
+          print("codebook round-trip OK")
+          PY
