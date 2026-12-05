@@ -75,6 +75,29 @@ def make_traffic(records: int) -> dict:
     }
 
 
+def make_id_heavy(records: int) -> dict:
+    import random
+
+    rng = random.Random(11)
+    routes = ["/api/v1/orders/list", "/api/v1/orders/detail", "/api/v1/users/profile"]
+    return {
+        "service": "edge-gateway",
+        "requests": [
+            {
+                "trace_id": "4bf92f3577b34da6a3ce929d0e0e47%06d" % index,
+                "http_route": routes[index % 3],
+                "http_status": 200 if rng.random() < 0.92 else rng.choice([401, 500]),
+                "cache_hit": rng.random() < 0.9,
+                "error_message": (
+                    None if rng.random() < 0.94 else "upstream timeout after 5000ms"
+                ),
+                "region": "us-east-1",
+            }
+            for index in range(records)
+        ],
+    }
+
+
 def make_redundant(records: int) -> dict:
     import random
 
@@ -97,6 +120,24 @@ def make_redundant(records: int) -> dict:
             for index in range(records)
         ],
     }
+
+
+def make_poll(prev: dict) -> dict:
+    """A follow-up tool call in the same session: same schema, most rows
+    unchanged, a fraction drifted."""
+    import random
+
+    rng = random.Random(7)
+    rows = [dict(row) for row in prev["requests"]]
+    for row in rows:
+        if rng.random() >= 0.8:
+            row["http_status"] = rng.choice([401, 500])
+            row["duration_ms"] = rng.choice([12, 18, 25, 31, 44, 63])
+            row["cache_hit"] = rng.random() < 0.9
+            row["error_message"] = (
+                None if rng.random() < 0.9 else "upstream timeout after 5000ms"
+            )
+    return {"service": prev["service"], "window": prev["window"], "requests": rows}
 
 
 def line(label: str, baseline: int, compressed: int) -> str:
@@ -124,11 +165,32 @@ def main() -> int:
 
     adv_base, adv_wen = scenario(adversarial)
     red_base, red_wen = scenario(redundant)
+    id_heavy = make_id_heavy(200)
+    id_base, id_wen = scenario(id_heavy)
+
+    ledger = None
+    packed_first, ledger = compact.compact_ledger(redundant, ledger)
+    assert decode.uncompact(packed_first, ledger)[0] == redundant
+    repeat = {
+        "service": redundant["service"],
+        "window": redundant["window"],
+        "requests": [dict(row) for row in redundant["requests"]],
+    }
+    packed_repeat, ledger = compact.compact_ledger(repeat, ledger)
+    assert decode.uncompact(packed_repeat, ledger)[0] == repeat
+    repeat_tokens = count_tokens(packed_repeat)
+    poll = make_poll(redundant)
+    packed_poll, ledger = compact.compact_ledger(poll, ledger)
+    assert decode.uncompact(packed_poll, ledger)[0] == poll
+    poll_tokens = count_tokens(packed_poll)
 
     print(f"tokenizer: {TOKENIZER}")
     print(line("prose (Tier 1-3)", prose_base, prose_wen_count))
     print(line(f"tool output, adversarial ({args.records} recs)", adv_base, adv_wen))
     print(line("tool output, redundant (60 recs)", red_base, red_wen))
+    print(line("tool output, id-heavy (200 recs)", id_base, id_wen))
+    print(line("session, identical repeat call", red_base, repeat_tokens))
+    print(line("session, poll w/ 20% drift", red_base, poll_tokens))
     print("note: savings are entropy-bound; unique IDs/values are irreducible losslessly")
     return 0
 

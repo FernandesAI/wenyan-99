@@ -68,8 +68,112 @@ def build_cases():
                 {"id": 3, "region": "us-east-1", "flag": False},
             ]
         },
+        {
+            "spans": [
+                {"trace_id": "4bf92f3577b34da6a3ce929d0e0e470001", "ok": True},
+                {"trace_id": "4bf92f3577b34da6a3ce929d0e0e470002", "ok": True},
+                {"trace_id": "4bf92f3577b34da6a3ce929d0e0e470003", "ok": False},
+            ]
+        },
+        {
+            "paths": [
+                {"url": "/api/v1/orders/list", "n": 1},
+                {"url": "/api/v1/orders/list", "n": 2},
+                {"url": "/api/v1/orders/detail", "n": 3},
+                {"url": "/api/v1/orders/list", "n": 4},
+            ]
+        },
+        {
+            "runs": [
+                {"code": "A1", "level": "info"},
+                {"code": "A1", "level": "info"},
+                {"code": "A1", "level": "info"},
+                {"code": "B2", "level": "warn"},
+                {"code": "B2", "level": "warn"},
+            ]
+        },
+        {
+            "overlap": [
+                {"u": "/api/login"},
+                {"u": "/api/login"},
+                {"u": "/api/login0001"},
+                {"u": "/api/login0002"},
+            ]
+        },
+        {
+            "tables": [
+                {"k": "alpha_one", "n": 1},
+                {"k": "alpha_one", "n": 2},
+                {"k": "alpha_one", "n": 3},
+            ],
+            "other": [
+                {"k": "beta_two", "n": 1},
+                {"k": "beta_two", "n": 2},
+                {"k": "beta_two", "n": 3},
+            ],
+        },
+        {"log": [{"line": "deploy done 重3", "lvl": "info"}]},
     ]
     return cases
+
+
+def build_ledger_cases():
+    base = {
+        "service": "edge-gateway",
+        "window": "60s",
+        "requests": [
+            {"route": "/api/v1/orders/list", "status": 200, "ms": 12},
+            {"route": "/api/v1/orders/detail", "status": 200, "ms": 18},
+            {"route": "/api/v1/orders/list", "status": 401, "ms": 25},
+        ],
+    }
+    identical = {
+        "service": "edge-gateway",
+        "window": "60s",
+        "requests": [
+            {"route": "/api/v1/orders/list", "status": 200, "ms": 12},
+            {"route": "/api/v1/orders/detail", "status": 200, "ms": 18},
+            {"route": "/api/v1/orders/list", "status": 401, "ms": 25},
+        ],
+    }
+    poll = {
+        "service": "edge-gateway",
+        "window": "60s",
+        "requests": [
+            {"route": "/api/v1/orders/list", "status": 200, "ms": 12},
+            {"route": "/api/v1/orders/detail", "status": 500, "ms": 44},
+            {"route": "/api/v1/orders/list", "status": 401, "ms": 25},
+        ],
+    }
+    grown = {
+        "service": "edge-gateway",
+        "window": "60s",
+        "requests": [
+            {"route": "/api/v1/orders/list", "status": 200, "ms": 12},
+            {"route": "/api/v1/orders/detail", "status": 200, "ms": 18},
+            {"route": "/api/v1/orders/list", "status": 401, "ms": 25},
+            {"route": "/api/v1/users/profile", "status": 200, "ms": 31},
+        ],
+    }
+    reschema = {
+        "service": "edge-gateway",
+        "window": "60s",
+        "requests": [
+            {"route": "/api/v1/orders/list", "status": 200, "ms": 12, "ok": True},
+            {"route": "/api/v1/orders/detail", "status": 200, "ms": 18, "ok": False},
+        ],
+    }
+    root_table = [
+        {"id": "req-00001", "ok": True},
+        {"id": "req-00002", "ok": True},
+    ]
+    return [
+        ("identical repeat", base, identical),
+        ("poll drift", base, poll),
+        ("grown rows", base, grown),
+        ("schema change", base, reschema),
+        ("root table repeat", root_table, root_table),
+    ]
 
 
 def main() -> int:
@@ -91,10 +195,33 @@ def main() -> int:
         if compact.compact(case) != packed:
             print(f"case {index}: encoder not deterministic")
             failures += 1
+
+    ledger = None
+    for name, first, second in build_ledger_cases():
+        packed_first, ledger = compact.compact_ledger(first, ledger)
+        root, prose = decode.uncompact(packed_first, ledger)
+        if root != first:
+            print(f"ledger {name}: first-call round-trip mismatch")
+            failures += 1
+            continue
+        packed_second, ledger = compact.compact_ledger(second, ledger)
+        root, prose = decode.uncompact(packed_second, ledger)
+        if root != second:
+            print(f"ledger {name}: second-call round-trip mismatch")
+            print("  packed:", packed_second)
+            failures += 1
+            continue
+        if prose.strip():
+            print(f"ledger {name}: unexpected prose leftover: {prose!r}")
+            failures += 1
+
     if failures:
-        print(f"FAILED: {failures}/{len(cases)} cases")
+        print(f"FAILED: {failures} checks")
         return 1
-    print(f"lossless round-trip OK ({len(cases)} cases)")
+    print(
+        f"lossless round-trip OK ({len(cases)} cases, "
+        f"{len(build_ledger_cases())} ledger sequences)"
+    )
     return 0
 
 

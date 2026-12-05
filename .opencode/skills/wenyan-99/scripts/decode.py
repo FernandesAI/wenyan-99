@@ -22,8 +22,12 @@ CODEBOOK_PATH = Path(__file__).resolve().parent.parent / "references" / "codeboo
 SET_PATTERN = re.compile(r"设\s*([^\s=]+?)\s*=\s*(\S+)")
 PROTECTED_PATTERN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.:/\-]*)")
 TABLE_HEADER = re.compile(r"^设表\d+=([^=]+)=(.+)$")
+LEDGER_HEADER = re.compile(r"^设表\d+=([^=]+)$")
 FACT_LINE = re.compile(r"^设实=(.+)$")
 BINDING_LINE = re.compile(r"^设([^\s=])=(.+)$")
+REPEAT_SUFFIX = re.compile(r"\s重(\d+)$")
+REPLAY_MARK = "袭"
+SAME_MARK = "同"
 GUARD = "\x00"
 
 
@@ -128,15 +132,20 @@ def decode_cell(cell: str, bindings: dict = None):
     try:
         return json.loads(stripped)
     except (json.JSONDecodeError, ValueError):
-        if bindings and cell in bindings:
-            return bindings[cell]
+        if bindings:
+            if cell in bindings:
+                return bindings[cell]
+            if len(cell) > 1 and cell[0] in bindings:
+                return bindings[cell[0]] + cell[1:]
         return cell
 
 
-def uncompact(text: str):
+def uncompact(text: str, ledger: dict = None):
     """Reconstruct (root_object_or_None, leftover_prose) from a payload that
-    may contain 设实= facts and 设表N= tables. Returns (None, text) when no
-    Tier-4 structures are present, or on any parse failure."""
+    may contain 设实= facts and 设表N= tables. Ledger-mode payloads (short
+    headers, 设实=同, 袭 replays) require the ledger produced by the matching
+    compact.py --ledger call. Returns (None, text) when no Tier-4 structures
+    are present, or on any parse failure."""
     try:
         lines = text.splitlines()
         facts = None
@@ -153,12 +162,19 @@ def uncompact(text: str):
             binding_match = BINDING_LINE.match(line)
             if fact_match:
                 structured = True
-                facts = json.loads(fact_match.group(1))
+                raw_fact = fact_match.group(1)
+                if raw_fact == SAME_MARK:
+                    if not ledger or ledger.get("remainder") is None:
+                        raise ValueError("设实=同 requires the matching ledger")
+                    facts = json.loads(ledger["remainder"])
+                else:
+                    facts = json.loads(raw_fact)
                 current = None
                 index += 1
             elif table_match:
                 structured = True
                 path, cols_raw = table_match.group(1), table_match.group(2)
+                bindings = {}
                 cols, defaults = [], []
                 for spec in cols_raw.split(","):
                     key_def = spec.split(":", 1)[1]
@@ -172,16 +188,54 @@ def uncompact(text: str):
                 current = {"path": path, "cols": cols, "defaults": defaults, "rows": []}
                 tables.append(current)
                 index += 1
+            elif ledger and LEDGER_HEADER.match(line):
+                structured = True
+                ledger_header = LEDGER_HEADER.match(line)
+                path = ledger_header.group(1)
+                entry = (ledger.get("tables") or {}).get(path)
+                if not entry:
+                    raise ValueError(f"ledger header without entry: {path}")
+                bindings = {
+                    alias: value
+                    for value, alias in (entry.get("bindings") or {}).items()
+                }
+                current = {
+                    "path": path,
+                    "cols": entry["cols"],
+                    "defaults": entry["defaults"],
+                    "rows": [],
+                    "ledger_rows": entry.get("rows") or [],
+                }
+                tables.append(current)
+                index += 1
             elif structured and current is not None and binding_match:
                 bindings[binding_match.group(1)] = binding_match.group(2)
                 index += 1
             elif structured and current is not None and line.strip() != "":
+                repeat_match = REPEAT_SUFFIX.search(line)
+                repeat = 1
+                if repeat_match:
+                    repeat = int(repeat_match.group(1))
+                    line = line[: repeat_match.start()]
+                replay_rows = None
+                if line == REPLAY_MARK:
+                    ledger_rows = current.get("ledger_rows") or []
+                    position = len(current["rows"])
+                    if position + repeat > len(ledger_rows):
+                        raise ValueError("袭 replay out of ledger range")
+                    replay_rows = ledger_rows[position : position + repeat]
                 cols, defaults = current["cols"], current["defaults"]
-                cells = [decode_cell(c, bindings) for c in split_row(line)]
-                while len(cells) < len(cols):
-                    raw_default = defaults[len(cells)]
-                    cells.append(decode_cell(raw_default, bindings) if raw_default is not None else None)
-                current["rows"].append(dict(zip(cols, cells)))
+                for step in range(repeat):
+                    row_line = replay_rows[step] if replay_rows is not None else line
+                    cells = [decode_cell(c, bindings) for c in split_row(row_line)]
+                    while len(cells) < len(cols):
+                        raw_default = defaults[len(cells)]
+                        cells.append(
+                            decode_cell(raw_default, bindings)
+                            if raw_default is not None
+                            else None
+                        )
+                    current["rows"].append(dict(zip(cols, cells)))
                 index += 1
             else:
                 if line.strip() == "":
@@ -211,12 +265,35 @@ def uncompact(text: str):
 def main() -> int:
     codebook = load_codebook()
 
-    if len(sys.argv) > 1:
-        candidate = Path(sys.argv[1])
+    ledger_path = None
+    args = []
+    index = 1
+    while index < len(sys.argv):
+        arg = sys.argv[index]
+        if arg == "--ledger":
+            index += 1
+            ledger_path = sys.argv[index]
+        elif arg.startswith("--ledger="):
+            ledger_path = arg.split("=", 1)[1]
+        else:
+            args.append(arg)
+        index += 1
+
+    ledger = None
+    if ledger_path:
+        ledger_file = Path(ledger_path)
+        if not ledger_file.exists():
+            print(f"ledger file not found: {ledger_path}", file=sys.stderr)
+            return 2
+        with open(ledger_file, "r", encoding="utf-8") as fh:
+            ledger = json.load(fh)
+
+    if args:
+        candidate = Path(args[0])
         if candidate.exists():
             payload = candidate.read_text(encoding="utf-8")
         else:
-            payload = " ".join(sys.argv[1:])
+            payload = " ".join(args)
     elif not sys.stdin.isatty():
         payload = sys.stdin.read()
     else:
@@ -227,7 +304,7 @@ def main() -> int:
         print("No input provided.", file=sys.stderr)
         return 1
 
-    root, prose = uncompact(payload)
+    root, prose = uncompact(payload, ledger)
     if root is not None:
         output = json.dumps(root, indent=2, ensure_ascii=False)
         if prose.strip():

@@ -105,6 +105,18 @@ Grammar — bind the schema once, then emit positional rows:
 - Repeated safe values (≥2 occurrences, ≥6 chars) are bound once below the
   header as `设<char>=<value>` (aliases `子辰午未申一二三四五六七八九十上中下天心`)
   and referenced by that single character in cells
+- Shared value **prefixes** are factored too: when a column's unbound values
+  share a long prefix (≥8 chars), it is bound once as `设<char>=<prefix>` and
+  cells emit `<alias><suffix>` — a 36-char trace ID becomes `子000042`
+- Consecutive identical rows collapse to `<row> 重N` (N ≥ 2)
+- Session ledger (`--ledger <file>`): repeated tool calls are the dominant
+  pattern in agent sessions (polls, retries, pagination), so compact.py
+  persists schema, bindings, the non-tabular remainder and the previous
+  call's rows. A follow-up call then emits `设表N=<path>` (no column spec),
+  `设实=同` (remainder unchanged), and `袭` per row unchanged from the ledger
+  (collapsible: `袭 重N`) — an identical repeat call costs ~14 tokens where
+  the JSON costs 3466. Ledger-mode payloads decode only with the same
+  `--ledger` file; without it decode.py falls back safely.
 - A column whose top value covers ≥50% of rows is declared in the header
   (`己:cache_hit=真`), moved last, and elided from rows where it holds the
   default; the decoder pads elided cells back exactly
@@ -112,8 +124,10 @@ Grammar — bind the schema once, then emit positional rows:
   `设实=<compact json>`
 - Log streams: bind the timestamp base with `设T0=<epoch>` and emit per-line
   `Δ<n>` deltas; bind the repeated log prefix once with `设`
-- Generate/restore mechanically: `compact.py` compresses, `decode.py`
-  restores the exact original; `selftest.py` proves losslessness in CI
+- Generate/restore mechanically: `compact.py [--ledger file]` compresses,
+  `decode.py [--ledger file]` restores the exact original; `selftest.py`
+  proves losslessness in CI (22 cases + 5 ledger sequences,
+  `decode(compact(x, L), L) == x`)
 
 ## Preservation Invariants
 
