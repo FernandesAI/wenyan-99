@@ -113,6 +113,7 @@ wenyan-99/
     └── scripts/
         ├── compact.py                         # Tier-4 lossless JSON → 表 compressor
         ├── decode.py                          # Zero-dependency CLI decoder (prose + 表 inverse)
+        ├── bridge.py                          # Tier-5 mixed caveman/wenyan transcript bridge
         ├── verify_tokens.py                   # Token-savings calculator & lint checker
         ├── selftest.py                        # Lossless round-trip property test
         └── bench.py                           # Reproducible mixed-workload benchmark

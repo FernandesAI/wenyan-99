@@ -106,3 +106,39 @@ jobs:
 
           print("codebook round-trip OK")
           PY
+
+      - name: Caveman handle preservation (Tier-5)
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          scripts = Path(".opencode/skills/wenyan-99/scripts")
+          sys.path.insert(0, str(scripts))
+          import decode
+
+          handle = "ccr_00b2769318645cb0c15f78f0c9fa9934"
+          hexpart = handle[4:]
+          mixed = (
+              "设鉴=auth.ts:verifyJWT\n"
+              "查鉴:逾→返401\n"
+              "… 37 lines elided (caveman): status=200 rate=0.92\n"
+              f"handle: <<ccr:{hexpart}>>\n"
+              f"设引=@{handle}\n"
+              "引:异∧故:查\n"
+          )
+          out = decode.decode(mixed, decode.load_codebook())
+          assert out.count(handle) == mixed.count(handle), f"decode.py altered handle: {out!r}"
+          assert "… 37 lines elided (caveman): status=200 rate=0.92" in out, "elision line altered"
+
+          Path("/tmp/mixed.txt").write_text(mixed, encoding="utf-8")
+          for mode in ([], ["--to-wenyan"]):
+              proc = subprocess.run(
+                  [sys.executable, str(scripts / "bridge.py"), *mode, "/tmp/mixed.txt"],
+                  capture_output=True, text=True,
+              )
+              assert proc.returncode == 0, f"bridge.py failed: {proc.stderr}"
+              assert proc.stdout.count(handle) == mixed.count(handle), "bridge.py altered handle"
+          print("caveman handle preservation OK")
+          PY

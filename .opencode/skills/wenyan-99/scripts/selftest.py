@@ -6,6 +6,7 @@ nested objects, unicode, numeric-looking strings, quoted commas, floats,
 nulls, empty containers, and >10-column tables.
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -176,8 +177,55 @@ def build_ledger_cases():
     ]
 
 
-def main() -> int:
+def caveman_checks() -> list:
+    """Tier-5 fixtures: (name, mixed_input, must_contain)."""
+    handle = "ccr_00b2769318645cb0c15f78f0c9fa9934"
+    hexpart = handle.removeprefix("ccr_")
+    elision = "… 37 lines elided (caveman): status=200 rate=0.92 p99=812ms"
+    mixed = (
+        "设鉴=auth.ts:verifyJWT\n"
+        "查鉴:逾→返401∧阻\n"
+        f"{elision}\n"
+        f"handle: <<ccr:{hexpart}>>\n"
+        f"设引=@{handle}\n"
+        "引:异∧故:查\n"
+    )
+    plain = f"plain English line with {handle} inside\n"
+    raw = f"查:{handle} 故:查\n"
+    return [
+        (
+            "mixed transcript",
+            mixed,
+            [handle, elision, f"<<ccr:{hexpart}>>", f"[caveman:{handle}]", "[inspect/query]"],
+        ),
+        ("plain line with handle", plain, [handle]),
+        ("raw handle beside roots", raw, [handle, "[inspect/query]"]),
+    ]
+
+
+def run_caveman_checks() -> int:
     failures = 0
+    codebook = decode.load_codebook()
+    for name, text, must_contain in caveman_checks():
+        out = decode.decode(text, codebook)
+        for expected in must_contain:
+            if expected not in out:
+                print(f"caveman {name}: missing {expected!r}")
+                print("  got:", out)
+                failures += 1
+        for handle in re.findall(r"ccr_[0-9a-f]+", text):
+            if text.count(handle) != out.count(handle):
+                print(f"caveman {name}: handle {handle} count changed")
+                failures += 1
+        for line in text.splitlines():
+            if line.startswith("…") and "caveman" in line and line not in out:
+                print(f"caveman {name}: elision line altered")
+                failures += 1
+    return failures
+
+
+def main() -> int:
+    failures = run_caveman_checks()
     cases = build_cases()
     for index, case in enumerate(cases, 1):
         packed = compact.compact(case)
@@ -220,7 +268,8 @@ def main() -> int:
         return 1
     print(
         f"lossless round-trip OK ({len(cases)} cases, "
-        f"{len(build_ledger_cases())} ledger sequences)"
+        f"{len(build_ledger_cases())} ledger sequences, "
+        f"{len(caveman_checks())} caveman fixtures)"
     )
     return 0
 

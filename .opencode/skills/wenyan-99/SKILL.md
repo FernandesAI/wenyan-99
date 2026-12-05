@@ -129,6 +129,16 @@ Grammar — bind the schema once, then emit positional rows:
   proves losslessness in CI (22 cases + 5 ledger sequences,
   `decode(compact(x, L), L) == x`)
 
+## Tier 5 — Caveman Interop
+
+Compose with the caveman MCP compressor, one side each: inbound context
+(tool outputs, logs, ephemeral JSON) → `caveman_compress`, keep its
+`ccr_<hex>` handle; outbound text → wenyan-99. Never double-compress.
+Exact-round-trip JSON → Tier 4 表, not caveman. Handles, `<<ccr:...>>`
+spans and `… N lines elided (caveman): …` lines are byte-exact invariants.
+`设引=@ccr_<hex>` binds a handle; 引 → `[caveman:ccr_<hex>]`, never dropped.
+`scripts/bridge.py` splits mixed transcripts, decoding only wenyan.
+
 ## Preservation Invariants
 
 Never compress the following — always emit them verbatim, wrapped in normal
@@ -140,6 +150,7 @@ code formatting:
 - File paths and URLs
 - Exact numbers (line numbers, counts, ports, versions)
 - JSON **values** — always verbatim
+- Caveman `ccr_<hex>` handles, `<<ccr:...>>` spans and elision lines
 
 Exception (aliasing ≠ compression): JSON **keys** may be aliased in Tier 4
 tables because the schema is bound once and the decoder restores the exact
