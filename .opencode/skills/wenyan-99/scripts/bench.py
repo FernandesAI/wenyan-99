@@ -75,6 +75,29 @@ def make_traffic(records: int) -> dict:
     }
 
 
+def make_id_heavy(records: int) -> dict:
+    import random
+
+    rng = random.Random(11)
+    routes = ["/api/v1/orders/list", "/api/v1/orders/detail", "/api/v1/users/profile"]
+    return {
+        "service": "edge-gateway",
+        "requests": [
+            {
+                "trace_id": "4bf92f3577b34da6a3ce929d0e0e47%06d" % index,
+                "http_route": routes[index % 3],
+                "http_status": 200 if rng.random() < 0.92 else rng.choice([401, 500]),
+                "cache_hit": rng.random() < 0.9,
+                "error_message": (
+                    None if rng.random() < 0.94 else "upstream timeout after 5000ms"
+                ),
+                "region": "us-east-1",
+            }
+            for index in range(records)
+        ],
+    }
+
+
 def make_redundant(records: int) -> dict:
     import random
 
@@ -124,11 +147,14 @@ def main() -> int:
 
     adv_base, adv_wen = scenario(adversarial)
     red_base, red_wen = scenario(redundant)
+    id_heavy = make_id_heavy(200)
+    id_base, id_wen = scenario(id_heavy)
 
     print(f"tokenizer: {TOKENIZER}")
     print(line("prose (Tier 1-3)", prose_base, prose_wen_count))
     print(line(f"tool output, adversarial ({args.records} recs)", adv_base, adv_wen))
     print(line("tool output, redundant (60 recs)", red_base, red_wen))
+    print(line("tool output, id-heavy (200 recs)", id_base, id_wen))
     print("note: savings are entropy-bound; unique IDs/values are irreducible losslessly")
     return 0
 

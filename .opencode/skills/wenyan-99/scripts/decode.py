@@ -24,6 +24,7 @@ PROTECTED_PATTERN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.:/\-]*)")
 TABLE_HEADER = re.compile(r"^设表\d+=([^=]+)=(.+)$")
 FACT_LINE = re.compile(r"^设实=(.+)$")
 BINDING_LINE = re.compile(r"^设([^\s=])=(.+)$")
+REPEAT_SUFFIX = re.compile(r"\s重(\d+)$")
 GUARD = "\x00"
 
 
@@ -128,8 +129,11 @@ def decode_cell(cell: str, bindings: dict = None):
     try:
         return json.loads(stripped)
     except (json.JSONDecodeError, ValueError):
-        if bindings and cell in bindings:
-            return bindings[cell]
+        if bindings:
+            if cell in bindings:
+                return bindings[cell]
+            if len(cell) > 1 and cell[0] in bindings:
+                return bindings[cell[0]] + cell[1:]
         return cell
 
 
@@ -176,12 +180,18 @@ def uncompact(text: str):
                 bindings[binding_match.group(1)] = binding_match.group(2)
                 index += 1
             elif structured and current is not None and line.strip() != "":
+                repeat_match = REPEAT_SUFFIX.search(line)
+                repeat = 1
+                if repeat_match:
+                    repeat = int(repeat_match.group(1))
+                    line = line[: repeat_match.start()]
                 cols, defaults = current["cols"], current["defaults"]
                 cells = [decode_cell(c, bindings) for c in split_row(line)]
                 while len(cells) < len(cols):
                     raw_default = defaults[len(cells)]
                     cells.append(decode_cell(raw_default, bindings) if raw_default is not None else None)
-                current["rows"].append(dict(zip(cols, cells)))
+                for _ in range(repeat):
+                    current["rows"].append(dict(zip(cols, cells)))
                 index += 1
             else:
                 if line.strip() == "":

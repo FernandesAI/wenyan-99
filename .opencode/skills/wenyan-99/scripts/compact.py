@@ -30,6 +30,8 @@ NUMERIC = re.compile(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$")
 RESERVED = {"true", "false", "null", "空", "真", "假"}
 DEFAULT_COVERAGE = 0.5
 MIN_BIND_LEN = 6
+MIN_PREFIX_LEN = 8
+REPEAT_MARK = "重"
 
 
 def encode_cell(value) -> str:
@@ -78,6 +80,18 @@ def is_tabular(items) -> bool:
     return all(set(i) == keys for i in items)
 
 
+def common_prefix(values: list) -> str:
+    if not values:
+        return ""
+    prefix = values[0]
+    for value in values[1:]:
+        while not value.startswith(prefix):
+            prefix = prefix[:-1]
+            if len(prefix) < MIN_PREFIX_LEN:
+                return ""
+    return prefix if len(prefix) >= MIN_PREFIX_LEN else ""
+
+
 def render_table(path: str, rows: list, number: int) -> str:
     keys = list(rows[0].keys())
     cells = [[encode_cell(row[key]) for key in keys] for row in rows]
@@ -91,8 +105,31 @@ def render_table(path: str, rows: list, number: int) -> str:
     for value, count in frequencies.items():
         if count >= 2 and len(bindings) < len(VALUE_ALIASES):
             bindings[value] = VALUE_ALIASES[len(bindings)]
+
+    alias_chars = set(bindings.values())
+    for column in range(len(keys)):
+        unbound = [
+            row[column]
+            for row in cells
+            if row[column] not in bindings and row[column][0] not in alias_chars
+        ]
+        if len(set(unbound)) < 2:
+            continue
+        prefix = common_prefix(unbound)
+        if prefix and len(bindings) < len(VALUE_ALIASES) and prefix not in bindings:
+            bindings[prefix] = VALUE_ALIASES[len(bindings)]
+
     if bindings:
-        cells = [[bindings.get(cell, cell) for cell in row] for row in cells]
+        def resolve(encoded: str) -> str:
+            if encoded in bindings:
+                return bindings[encoded]
+            for value, alias in bindings.items():
+                rest = encoded[len(value):]
+                if encoded.startswith(value) and rest and SAFE_BARE.fullmatch(rest):
+                    return alias + rest
+            return encoded
+
+        cells = [[resolve(cell) for cell in row] for row in cells]
 
     column_stats = []
     for index in range(len(keys)):
@@ -118,11 +155,23 @@ def render_table(path: str, rows: list, number: int) -> str:
     lines = [f"设表{number}={path}={','.join(cols_spec)}"]
     for value, alias in bindings.items():
         lines.append(f"设{alias}={value}")
+    rendered = []
     for row in new_cells:
         last = len(row) - 1
         while last > 0 and defaults[last] is not None and row[last] == defaults[last]:
             last -= 1
-        lines.append(",".join(row[: last + 1]))
+        rendered.append(",".join(row[: last + 1]))
+
+    index = 0
+    while index < len(rendered):
+        run = 1
+        while index + run < len(rendered) and rendered[index + run] == rendered[index]:
+            run += 1
+        if run >= 2:
+            lines.append(f"{rendered[index]} {REPEAT_MARK}{run}")
+        else:
+            lines.append(rendered[index])
+        index += run
     return "\n".join(lines)
 
 

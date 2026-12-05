@@ -68,6 +68,38 @@ def build_cases():
                 {"id": 3, "region": "us-east-1", "flag": False},
             ]
         },
+        {
+            "spans": [
+                {"trace_id": "4bf92f3577b34da6a3ce929d0e0e470001", "ok": True},
+                {"trace_id": "4bf92f3577b34da6a3ce929d0e0e470002", "ok": True},
+                {"trace_id": "4bf92f3577b34da6a3ce929d0e0e470003", "ok": False},
+            ]
+        },
+        {
+            "paths": [
+                {"url": "/api/v1/orders/list", "n": 1},
+                {"url": "/api/v1/orders/list", "n": 2},
+                {"url": "/api/v1/orders/detail", "n": 3},
+                {"url": "/api/v1/orders/list", "n": 4},
+            ]
+        },
+        {
+            "runs": [
+                {"code": "A1", "level": "info"},
+                {"code": "A1", "level": "info"},
+                {"code": "A1", "level": "info"},
+                {"code": "B2", "level": "warn"},
+                {"code": "B2", "level": "warn"},
+            ]
+        },
+        {
+            "overlap": [
+                {"u": "/api/login"},
+                {"u": "/api/login"},
+                {"u": "/api/login0001"},
+                {"u": "/api/login0002"},
+            ]
+        },
     ]
     return cases
 

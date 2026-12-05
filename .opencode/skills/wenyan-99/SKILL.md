@@ -105,6 +105,10 @@ Grammar — bind the schema once, then emit positional rows:
 - Repeated safe values (≥2 occurrences, ≥6 chars) are bound once below the
   header as `设<char>=<value>` (aliases `子辰午未申一二三四五六七八九十上中下天心`)
   and referenced by that single character in cells
+- Shared value **prefixes** are factored too: when a column's unbound values
+  share a long prefix (≥8 chars), it is bound once as `设<char>=<prefix>` and
+  cells emit `<alias><suffix>` — a 36-char trace ID becomes `子000042`
+- Consecutive identical rows collapse to `<row> 重N` (N ≥ 2)
 - A column whose top value covers ≥50% of rows is declared in the header
   (`己:cache_hit=真`), moved last, and elided from rows where it holds the
   default; the decoder pads elided cells back exactly
@@ -114,6 +118,7 @@ Grammar — bind the schema once, then emit positional rows:
   `Δ<n>` deltas; bind the repeated log prefix once with `设`
 - Generate/restore mechanically: `compact.py` compresses, `decode.py`
   restores the exact original; `selftest.py` proves losslessness in CI
+  (20 cases, including prefix-factoring and RLE round-trips)
 
 ## Preservation Invariants
 
