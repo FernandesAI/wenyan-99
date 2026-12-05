@@ -1,0 +1,102 @@
+name: Validate Skill
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install optional exact tokenizer
+        run: pip install tiktoken || true
+
+      - name: Validate SKILL.md YAML frontmatter
+        run: |
+          python3 - <<'PY'
+          import sys
+          from pathlib import Path
+
+          skill = Path(".opencode/skills/wenyan-99/SKILL.md")
+          assert skill.exists(), "SKILL.md is missing"
+
+          text = skill.read_text(encoding="utf-8")
+          assert text.startswith("---"), "SKILL.md must begin with YAML frontmatter"
+
+          parts = text.split("---", 2)
+          assert len(parts) >= 3, "SKILL.md frontmatter is unterminated"
+
+          frontmatter = parts[1]
+          assert "name: wenyan-99" in frontmatter, "frontmatter must declare name: wenyan-99"
+          assert "description:" in frontmatter, "frontmatter must declare a description"
+
+          body = parts[2]
+          assert len(body.splitlines()) < 180, "SKILL.md body must stay under 180 lines"
+          print("SKILL.md frontmatter OK")
+          PY
+
+      - name: Validate codebook.json
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path(".opencode/skills/wenyan-99/references/codebook.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+
+          for key in ("verbs_and_states", "operators", "heavenly_stems_aliases"):
+              assert key in data and isinstance(data[key], dict), f"codebook.json missing '{key}'"
+
+          required_roots = ["查", "改", "增", "删", "返", "误", "成", "逾", "空",
+                            "缺", "阻", "测", "若", "则", "非", "故", "因", "皆",
+                            "异", "设", "解"]
+          missing = [r for r in required_roots if r not in data["verbs_and_states"]]
+          assert not missing, f"codebook.json missing roots: {missing}"
+          print("codebook.json OK")
+          PY
+
+      - name: Smoke test decode.py
+        run: |
+          python3 .opencode/skills/wenyan-99/scripts/decode.py "设鉴=auth.ts:42 鉴:逾→返401" | tee /tmp/decode_out.txt
+          grep -q "401" /tmp/decode_out.txt
+          grep -qi "auth.ts:42" /tmp/decode_out.txt
+          echo "设鉴=auth.ts:42 鉴:逾→返401" | python3 .opencode/skills/wenyan-99/scripts/decode.py
+
+      - name: Smoke test verify_tokens.py
+        run: |
+          python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --demo
+          python3 .opencode/skills/wenyan-99/scripts/verify_tokens.py --lint "设鉴=auth.ts:42 查鉴:逾→返401"
+
+      - name: Codebook round-trip check
+        run: |
+          python3 - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          skill = Path(".opencode/skills/wenyan-99")
+          sys.path.insert(0, str(skill / "scripts"))
+          import decode
+
+          cb = json.loads((skill / "references" / "codebook.json").read_text(encoding="utf-8"))
+
+          for char, meaning in cb["verbs_and_states"].items():
+              out = decode.decode(char, cb)
+              assert char not in out, f"root {char!r} did not expand: {out!r}"
+
+          for op, meaning in cb["operators"].items():
+              out = decode.decode(op, cb)
+              first_word = meaning.split(" /")[0].split()[0].lower()
+              assert first_word in out.lower(), f"operator {op!r} did not expand: {out!r}"
+
+          print("codebook round-trip OK")
+          PY
