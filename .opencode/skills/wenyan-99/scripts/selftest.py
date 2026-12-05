@@ -191,6 +191,7 @@ def caveman_checks() -> list:
         "引:异∧故:查\n"
     )
     plain = f"plain English line with {handle} inside\n"
+    raw = f"查:{handle} 故:查\n"
     return [
         (
             "mixed transcript",
@@ -198,6 +199,7 @@ def caveman_checks() -> list:
             [handle, elision, f"<<ccr:{hexpart}>>", f"[caveman:{handle}]", "[inspect/query]"],
         ),
         ("plain line with handle", plain, [handle]),
+        ("raw handle beside roots", raw, [handle, "[inspect/query]"]),
     ]
 
 

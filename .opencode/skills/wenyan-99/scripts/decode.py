@@ -36,6 +36,11 @@ CAVEMAN_ELISION = re.compile(r"^…[^\n]*caveman[^\n]*$", re.MULTILINE)
 CAVEMAN_BINDING = re.compile(r"^@?(ccr_[0-9a-f]+)$")
 
 
+def caveman_mark(index: int) -> str:
+    """Placeholder that ASCII protection cannot match (private-use glyph)."""
+    return f"{CAVEMAN_GUARD}{chr(0xF0000 + index)}{CAVEMAN_GUARD}"
+
+
 def load_codebook() -> dict:
     with open(CODEBOOK_PATH, "r", encoding="utf-8") as fh:
         return json.load(fh)
@@ -80,7 +85,7 @@ def protect_caveman(text: str) -> tuple:
 
     def _guard(match: re.Match) -> str:
         spans.append(match.group(0))
-        return f"{CAVEMAN_GUARD}{len(spans) - 1}{CAVEMAN_GUARD}"
+        return caveman_mark(len(spans) - 1)
 
     for pattern in (CAVEMAN_ELISION, CAVEMAN_SPAN, CAVEMAN_HANDLE):
         text = pattern.sub(_guard, text)
@@ -89,7 +94,7 @@ def protect_caveman(text: str) -> tuple:
 
 def restore_caveman(text: str, spans: list) -> str:
     for index, span in enumerate(spans):
-        text = text.replace(f"{CAVEMAN_GUARD}{index}{CAVEMAN_GUARD}", span)
+        text = text.replace(caveman_mark(index), span)
     return text
 
 
