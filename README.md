@@ -49,6 +49,8 @@ Measured with `tiktoken` (`o200k_base`):
 | 4. Tier 3 amortized — an 8-token path bound via `设`, referenced 10× | `设鉴=src/middleware/auth.ts:verifyJWT` + 9× `鉴:逾→返401` | 80 → 20 | **75%** |
 | 5. Tier 4 表 — redundant 60-record tool output, lossless | `compact.py` output (header-once positional tables) | 3466 → 428 | **88%** |
 | 6. Tier 4 表 — id-heavy 200-record tool output (trace IDs, lossless) | `compact.py` output + prefix factoring, row RLE | 15490 → 1314 | **91.5%** |
+| 7. Session ledger — identical repeat tool call (lossless) | 2nd call via `compact.py --ledger` | 3466 → 14 | **99.6%** |
+| 8. Session ledger — poll with 20% row drift (lossless) | 2nd call via `compact.py --ledger` | 3466 → 64 | **98.2%** |
 
 Single-shot savings depend on how much connective prose the English carries.
 The compounding win is Tier 3: every repeated file path, schema, or workflow
@@ -64,7 +66,12 @@ of 36-char trace IDs sharing a 30-char prefix costs one binding plus short
 suffixes), and `重N` run-length collapse of consecutive duplicate rows.
 Measured: 70% on adversarial uniform payloads, 88% on redundant ones, 91.5%
 on id-heavy 200-record streams, with `decode.py` restoring the exact
-original. See [examples/tool-output-traffic.md](examples/tool-output-traffic.md)
+original. Because repeated tool calls dominate agent sessions (polls,
+retries, pagination), `compact.py --ledger` persists the schema, bindings
+and previous rows across calls: an identical repeat call re-emits ~14
+tokens instead of 3466 (**99.6%**, lossless), and a poll with 20% row drift
+still lands at **98.2%**. See
+[examples/tool-output-traffic.md](examples/tool-output-traffic.md)
 and reproduce with `scripts/bench.py`.
 
 ## Quick Installation
