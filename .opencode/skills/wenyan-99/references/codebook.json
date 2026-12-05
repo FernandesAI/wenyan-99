@@ -25,7 +25,8 @@
     "皆": "all",
     "异": "exception/diff",
     "设": "define/bind (session codebook macro)",
-    "解": "decompress/translate to English"
+    "解": "decompress/translate to English",
+    "引": "caveman handle reference — bind alias=@ccr_<hex>, expands to [caveman:ccr_<hex>]"
   },
   "operators": {
     "→": "leads to / returns / causes",
@@ -56,5 +57,13 @@
     "辛": "session variable 辛 (xin) — eighth aliased identifier/path",
     "壬": "session variable 壬 (ren) — ninth aliased identifier/path",
     "癸": "session variable 癸 (gui) — tenth aliased identifier/path"
+  },
+  "caveman_interop": {
+    "handle_pattern": "ccr_[0-9a-f]+",
+    "span_pattern": "<<ccr:...>>",
+    "elision_line_pattern": "… N lines elided (caveman): …",
+    "binding_syntax": "设引=@ccr_<hex>",
+    "expansion": "caveman:ccr_<hex> (rendered [caveman:ccr_<hex>] by glyph expansion)",
+    "rule": "caveman compresses inbound context, wenyan-99 compresses outbound text; never double-compress the same text; handles are preservation invariants"
   }
 }

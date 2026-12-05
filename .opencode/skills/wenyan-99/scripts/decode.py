@@ -29,6 +29,11 @@ REPEAT_SUFFIX = re.compile(r"\s重(\d+)$")
 REPLAY_MARK = "袭"
 SAME_MARK = "同"
 GUARD = "\x00"
+CAVEMAN_GUARD = "\x01"
+CAVEMAN_HANDLE = re.compile(r"ccr_[0-9a-f]+")
+CAVEMAN_SPAN = re.compile(r"<<ccr:[^>]*>>")
+CAVEMAN_ELISION = re.compile(r"^…[^\n]*caveman[^\n]*$", re.MULTILINE)
+CAVEMAN_BINDING = re.compile(r"^@?(ccr_[0-9a-f]+)$")
 
 
 def load_codebook() -> dict:
@@ -38,12 +43,14 @@ def load_codebook() -> dict:
 
 def register_session_bindings(text: str, roots: dict) -> str:
     """Detect 设[X]=[Meaning] definitions, add them to the codebook, and
-    strip the definition prefix from the text."""
+    strip the definition prefix from the text. A meaning that is a caveman
+    recovery handle (设引=@ccr_<hex>) becomes a stable cross-reference."""
 
     def _bind(match: re.Match) -> str:
         char, meaning = match.group(1).strip(), match.group(2).strip()
         if char:
-            roots[char] = meaning
+            handle = CAVEMAN_BINDING.match(meaning)
+            roots[char] = f"caveman:{handle.group(1)}" if handle else meaning
         return ""
 
     return SET_PATTERN.sub(_bind, text)
@@ -61,6 +68,28 @@ def protect_ascii(text: str) -> tuple:
 def restore_ascii(text: str, spans: list) -> str:
     for index, span in enumerate(spans):
         text = text.replace(f"{GUARD}{index}{GUARD}", span)
+    return text
+
+
+def protect_caveman(text: str) -> tuple:
+    """Guard caveman spans (elision lines, <<ccr:...>> spans, ccr_ handles)
+    so operator expansion and whitespace tidying cannot touch them. Patterns
+    run in priority order on fresh text, so a handle inside an already
+    guarded span is never double-guarded. Restored byte-exact after tidy."""
+    spans = []
+
+    def _guard(match: re.Match) -> str:
+        spans.append(match.group(0))
+        return f"{CAVEMAN_GUARD}{len(spans) - 1}{CAVEMAN_GUARD}"
+
+    for pattern in (CAVEMAN_ELISION, CAVEMAN_SPAN, CAVEMAN_HANDLE):
+        text = pattern.sub(_guard, text)
+    return text, spans
+
+
+def restore_caveman(text: str, spans: list) -> str:
+    for index, span in enumerate(spans):
+        text = text.replace(f"{CAVEMAN_GUARD}{index}{CAVEMAN_GUARD}", span)
     return text
 
 
@@ -88,11 +117,13 @@ def decode(text: str, codebook: dict) -> str:
     roots = dict(codebook.get("verbs_and_states", {}))
     operators = dict(codebook.get("operators", {}))
     text = register_session_bindings(text, roots)
+    text, caveman_spans = protect_caveman(text)
     text, spans = protect_ascii(text)
     text = expand_operators(text, operators)
     text = expand_glyphs(text, roots)
     text = restore_ascii(text, spans)
-    return tidy(text)
+    text = tidy(text)
+    return restore_caveman(text, caveman_spans)
 
 
 def split_row(line: str) -> list:
@@ -210,6 +241,12 @@ def uncompact(text: str, ledger: dict = None):
                 index += 1
             elif structured and current is not None and binding_match:
                 bindings[binding_match.group(1)] = binding_match.group(2)
+                index += 1
+            elif CAVEMAN_ELISION.match(line):
+                # Caveman elision lines are prose, never table rows: close the
+                # current table so a following row cannot be misparsed.
+                current = None
+                prose.append(line)
                 index += 1
             elif structured and current is not None and line.strip() != "":
                 repeat_match = REPEAT_SUFFIX.search(line)
