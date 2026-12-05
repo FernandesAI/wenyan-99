@@ -75,6 +75,27 @@ still lands at **98.2%**. See
 [examples/tool-output-traffic.md](examples/tool-output-traffic.md)
 and reproduce with `scripts/bench.py`.
 
+### caveman comparison (optional)
+
+`scripts/bench_caveman.py` runs the same corpora through a local
+[caveman](https://github.com/fernandesai/caveman) MCP server and counts both
+compressors' output with the same `o200k_base` tokenizer:
+
+```bash
+CAVEMAN_MCP=/path/to/caveman-mcp python3 .opencode/skills/wenyan-99/scripts/bench_caveman.py
+```
+
+Measured 2026-12 (150-event JSON workload, exact counts):
+
+| Workload | Baseline | Caveman | wenyan-99 |
+|---|---:|---:|---:|
+| Tool output, redundant (60 recs) | 3,466 | 1,840 (46.9%) | 432 (87.5%) |
+| Tool output, id-heavy (200 recs) | 15,490 | 1,522 (90.2%) | 1,318 (91.5%) |
+
+Caveman elides repeated records and keeps a `ccr_` handle to the original
+(lossy in context, recoverable on demand); wenyan-99 is lossless inline.
+Without the binary the script prints the wenyan-99 column and exits 0.
+
 ## Quick Installation
 
 **Project-local install (OpenCode / agents):**
@@ -119,7 +140,8 @@ wenyan-99/
         ├── verify_tokens.py                   # Token-savings calculator & lint checker
         ├── check_tokens.py                    # CI guard: every canonical glyph is 1 token
         ├── selftest.py                        # Lossless round-trip property test
-        └── bench.py                           # Reproducible mixed-workload benchmark
+        ├── bench.py                           # Reproducible mixed-workload benchmark
+        └── bench_caveman.py                   # Optional caveman head-to-head (skips without the binary)
 ```
 
 ## Credits & License
